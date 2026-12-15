@@ -37,13 +37,15 @@
           "runner": {
             "type": "string",
             "enum": [
-              "pytest"
+              "pytest",
+              "vitest",
+              "playwright"
             ]
           },
           "command": {
             "type": "string",
             "minLength": 1,
-            "description": "Exactly the command the audit records for this check"
+            "description": "Exactly the command the audit records for this check. Vitest and Playwright commands start with node_modules/.bin/vitest run or node_modules/.bin/playwright test."
           },
           "required_tests": {
             "type": "array",
@@ -52,7 +54,7 @@
               "type": "string",
               "pattern": "::"
             },
-            "description": "pytest test IDs that must run and pass, such as tests/test_invoices.py::test_other_user_is_denied"
+            "description": "Test IDs that must run and pass: the file from the repository root, '::', then the test name. pytest: tests/test_invoices.py::test_other_user_is_denied. Vitest: tests/invoices.test.ts::invoices > other user is denied. Playwright: e2e/invoices.spec.ts::[chromium] invoices > other user is denied."
           },
           "minimum_passed": {
             "type": "integer",
