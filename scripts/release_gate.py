@@ -36,6 +36,8 @@ def evaluate(
     extra_runners: frozenset[str] | set[str] = frozenset(),
     extra_reasons: list[str] | None = None,
     controls: dict | None = None,
+    proof: dict | None = None,
+    registry_sha256: str = "",
 ) -> int:
     errors = validate_audit(document)
     if errors:
@@ -53,6 +55,8 @@ def evaluate(
         extra_runners=extra_runners,
         extra_reasons=extra_reasons,
         controls=controls,
+        proof=proof,
+        registry_sha256=registry_sha256,
     )
     decision = result["release_decision"]
     print(decision)
@@ -95,7 +99,15 @@ def main() -> int:
         help="Control registry (guardian-checks.json). Each critical PASS must use its registry command; "
         "with --ci-evidence, every required test must have run and passed in the test report.",
     )
+    parser.add_argument(
+        "--proof",
+        type=Path,
+        help="Result of guardian_proof.py. Needs --controls. Each control's tests must catch every mutation of it.",
+    )
     args = parser.parse_args()
+    if args.proof is not None and args.controls is None:
+        print("--proof needs --controls.", file=sys.stderr)
+        return 2
     if not args.audit_json.is_file():
         print(f"Audit file not found: {args.audit_json}", file=sys.stderr)
         return 2
@@ -148,6 +160,15 @@ def main() -> int:
         else:
             problems.extend(registry_file_problems(location[0], args.controls, controls))
         extra_reasons.extend(problems)
+    proof = None
+    registry_sha256 = ""
+    if args.proof is not None:
+        try:
+            proof = json.loads(args.proof.read_text(encoding="utf-8"))
+            registry_sha256 = hashlib.sha256(args.controls.read_bytes()).hexdigest()
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            print(f"Proof cannot be read: {exc}", file=sys.stderr)
+            return 2
     changes = uncommitted_changes(audit_path)
     return evaluate(
         document,
@@ -160,6 +181,8 @@ def main() -> int:
         extra_runners=frozenset(args.allow_runner),
         extra_reasons=extra_reasons,
         controls=controls,
+        proof=proof,
+        registry_sha256=registry_sha256,
     )
 
 

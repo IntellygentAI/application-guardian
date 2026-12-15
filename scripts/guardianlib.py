@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from guardian_controls import control_reasons, information_only
+from guardian_controls import control_reasons, information_only, proof_reasons
 
 BLOCKING_SEVERITIES = {"critical", "high"}
 ACCEPTABLE_SEVERITIES = {"medium", "low"}
@@ -130,6 +130,8 @@ def decide(
     extra_runners: frozenset[str] | set[str] = frozenset(),
     extra_reasons: list[str] | None = None,
     controls: dict[str, dict[str, Any]] | None = None,
+    proof: dict[str, Any] | None = None,
+    registry_sha256: str = "",
 ) -> dict[str, Any]:
     """Return a decision, the reasons, and whether release is allowed.
 
@@ -146,6 +148,8 @@ def decide(
     control registry from guardian_controls.load_registry: when given, every
     critical runtime PASS must use its registry command, and with ci_evidence
     every required test must have run and passed in the native test report.
+    proof is the file written by guardian_proof.py, used with controls: every
+    control's tests must have caught each weakened version of it.
     """
     runners = TEST_RUNNERS | set(extra_runners)
     reasons: list[str] = list(extra_reasons or [])
@@ -340,6 +344,8 @@ def decide(
 
     if controls is not None:
         reasons.extend(control_reasons(document, controls, required_critical, ci_evidence))
+        if proof is not None:
+            reasons.extend(proof_reasons(proof, controls, current, registry_sha256))
 
     if reasons:
         decision = NO_GO
