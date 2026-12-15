@@ -63,7 +63,7 @@ With `--controls guardian-checks.json`:
 
 pytest is the only runner whose reports are read so far. A registry entry with another runner is NO-GO, so that check is recorded as NOT TESTED until an adapter exists. Without `--controls` the gate checks exit codes only, as before.
 
-The registry proves that the reviewed tests ran and passed. It cannot prove that those tests check the control well, or that a test is not written to pass. That is what code-owner review of the tests and the registry is for.
+The registry proves that the reviewed tests ran and passed. On its own it cannot show that those tests check the control well. Adding `mutations` to a control and passing `--proof` shows that the tests fail when the control is weakened in the ways listed; see [proof.md](proof.md). Neither can prove a test was not written to pass on purpose. That is what code-owner review of the tests and the registry is for.
 
 ## Trust boundary
 

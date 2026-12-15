@@ -5,27 +5,102 @@
   "description": "Binds each mandatory check to the reviewed tests that prove it. Keep it at the repository root as guardian-checks.json, with its own line in CODEOWNERS.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "controls"],
+  "required": [
+    "schema_version",
+    "controls"
+  ],
   "properties": {
-    "schema_version": {"type": "string", "const": "1.0"},
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
     "controls": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["check_id", "runner", "command", "required_tests"],
+        "required": [
+          "check_id",
+          "runner",
+          "command",
+          "required_tests"
+        ],
         "properties": {
-          "check_id": {"type": "string", "minLength": 1, "description": "An id from schemas/mandatory-checks.json"},
-          "description": {"type": "string"},
-          "runner": {"type": "string", "enum": ["pytest"]},
-          "command": {"type": "string", "minLength": 1, "description": "Exactly the command the audit records for this check"},
+          "check_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "An id from schemas/mandatory-checks.json"
+          },
+          "description": {
+            "type": "string"
+          },
+          "runner": {
+            "type": "string",
+            "enum": [
+              "pytest"
+            ]
+          },
+          "command": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Exactly the command the audit records for this check"
+          },
           "required_tests": {
             "type": "array",
             "minItems": 1,
-            "items": {"type": "string", "pattern": "::"},
+            "items": {
+              "type": "string",
+              "pattern": "::"
+            },
             "description": "pytest test IDs that must run and pass, such as tests/test_invoices.py::test_other_user_is_denied"
           },
-          "minimum_passed": {"type": "integer", "minimum": 1}
+          "minimum_passed": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "mutations": {
+            "type": "array",
+            "description": "Reviewed text replacements that weaken the control. guardian_proof.py checks that the required tests fail with each one. See docs/proof.md.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "file",
+                "find",
+                "replace"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "file": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Path inside the repository"
+                },
+                "find": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Exact text that must occur once in the file"
+                },
+                "replace": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "equivalent": {
+                  "type": "boolean",
+                  "description": "True if the mutation cannot change behaviour; it is then reported, never run"
+                },
+                "equivalent_reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         }
       }
     }

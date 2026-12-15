@@ -1,0 +1,54 @@
+{
+  "happy-path": {
+    "admin-operations": {
+      "remove-admin-check": "survived",
+      "control": "survived"
+    },
+    "duplicate-prevention": {
+      "remove-reuse-check": "survived",
+      "control": "survived"
+    },
+    "ownership": {
+      "remove-owner-check": "survived",
+      "control": "survived"
+    },
+    "payment-verification": {
+      "remove-paid-check": "survived",
+      "remove-plan-check": "survived",
+      "control": "survived"
+    },
+    "tenant-isolation": {
+      "remove-org-check": "survived",
+      "control": "survived"
+    },
+    "summary": {
+      "survived": 6
+    }
+  },
+  "with-denials": {
+    "admin-operations": {
+      "remove-admin-check": "killed",
+      "control": "proven"
+    },
+    "duplicate-prevention": {
+      "remove-reuse-check": "killed",
+      "control": "proven"
+    },
+    "ownership": {
+      "remove-owner-check": "killed",
+      "control": "proven"
+    },
+    "payment-verification": {
+      "remove-paid-check": "killed",
+      "remove-plan-check": "killed",
+      "control": "proven"
+    },
+    "tenant-isolation": {
+      "remove-org-check": "killed",
+      "control": "proven"
+    },
+    "summary": {
+      "killed": 6
+    }
+  }
+}

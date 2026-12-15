@@ -50,6 +50,11 @@ The version stays 0.4.0 until measured benchmarks exist.
 - `release_gate.py` and `ci_evidence.py`: commands that only print version, help, or a test list (`pytest --version`, `go version`, `npm --version`) cannot prove a check. `python -m` must run pytest or unittest, and plain `python` must run a script.
 - The CI template passes `--controls guardian-checks.json`, and the CODEOWNERS template lists the registry. `docs/ci.md` says a merge queue or required up-to-date branches, not a check inside the workflow, keeps the base current.
 - Added 19 tests for the changes above, 6 of them end to end with real pytest reports. 12 fail when the new checks are switched off. The end-to-end tests are skipped where pytest is not installed.
+- Added Guardian Proof, `scripts/guardian_proof.py`. Controls in the registry may list `mutations`: reviewed text replacements that weaken the control. The script copies the committed files at HEAD into a temporary folder, checks that the required tests pass on the unchanged code, then applies each mutation alone and records it as killed, survived, execution_failure, or equivalent. A failure in a test outside `required_tests` never counts as a kill. The working tree is never changed. `docs/proof.md` explains it.
+- `release_gate.py --proof`: with `--controls`, NO-GO when a mutation survived or could not be checked, a control has no killed mutation, the baseline failed, or the proof is for another commit or an older registry.
+- Proof benchmark, `evals/benchmark/proof_pack.py`: one app with six correctly enforced controls. Tests of allowed actions only caught 0 of 6 removed checks; adding one denial test per control caught 6 of 6. Results in `evals/benchmark/results/2026-12-15-proof/`.
+- Added 16 tests for Proof, 10 of which fail when its checks are switched off. The end-to-end tests are skipped where pytest is not installed.
+- README: a "Test the tests" section, and a note that the CI template's install step must be replaced before use.
 - `docs/benchmarks.md`: measure activation before detection.
 - Roadmap prompt: neutral, maintainer-facing wording.
 - `release_gate.py`: every check in the new `schemas/mandatory-checks.json` (25 checks, matching the release checklist) must appear once in `audit-result.json`. A missing, duplicated, or downgraded critical check is NO-GO.
