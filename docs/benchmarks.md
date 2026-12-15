@@ -1,5 +1,18 @@
 # Benchmarks
 
+## 2026-12-15: do the tests catch a weakened control?
+
+**Result: a test suite that passes is not evidence that it would catch a security bug.** `evals/benchmark/proof_pack.py` builds one small app that enforces six controls correctly: invoice ownership, organisation isolation, admin-only actions, payment confirmation before an upgrade, paid-plan entitlement, and single-use coupons. `scripts/guardian_proof.py` removed each control's check in turn and reran the tests.
+
+| Suite | Passes on secure code | Weakened controls caught |
+| --- | --- | --- |
+| Tests that allowed actions work | Yes | 0 of 6 |
+| The same, plus one denial test per control | Yes | 6 of 6 |
+
+Every mutation was classified as killed or survived; none failed to run. Raw results are in `evals/benchmark/results/2026-12-15-proof/results.json`, and `tests/test_proof.py` rebuilds the fixture and checks they reproduce.
+
+This is a synthetic, deterministic fixture. It shows that Proof separates the two suites correctly. It does not measure how often real projects have weak tests, or whether an agent with the skill writes better ones; that needs a benchmark on real repositories.
+
 ## 2026-11-26: harder cases on smaller models
 
 **Result: on smaller models the skill stopped unsafe releases.** The hard cases below were run with Claude Haiku 5.5 and Claude Sonnet 5.5, two runs per arm, in two rounds: first with the skill and pack as published, then with the hardened skill and the corrected pack from this change. Every model found every defect, with or without the skill. The difference was in the release decisions.
