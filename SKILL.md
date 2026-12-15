@@ -60,7 +60,7 @@ Selection:
 1. If the user names a mode or domain, use that.
 2. Domain commands: database security audit reads [references/database-security.md](references/database-security.md); payment audit reads [references/payment-security.md](references/payment-security.md); AI security audit reads [references/ai-security.md](references/ai-security.md); legal exposure audit reads [references/legal-exposure.md](references/legal-exposure.md).
 3. Otherwise use Full Audit when there is no prior audit or the application is new.
-4. Otherwise use Quick Scan for incremental changes, and read only the references the diff actually touches. A documentation-only or comment-only diff does not start a Full Audit. If that diff touches no trust boundary, record the security domains as NOT APPLICABLE and stop.
+4. Otherwise use Quick Scan for incremental changes, and read only the references the diff actually touches. When the repository has a control registry, run `scripts/guardian_impact.py guardian-checks.json --base <base branch>` to list the controls the change affects and the tests to run again. See [docs/impact.md](docs/impact.md). A documentation-only or comment-only diff does not start a Full Audit. If that diff touches no trust boundary, record the security domains as NOT APPLICABLE and stop.
 5. Fix and Verify starts from confirmed findings. Do not rewrite the application before those findings are recorded.
 6. Release Gate reads [references/production-readiness.md](references/production-readiness.md), [references/verification-protocol.md](references/verification-protocol.md), and fills [templates/release-checklist.md](templates/release-checklist.md).
 
