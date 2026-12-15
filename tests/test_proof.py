@@ -1,6 +1,5 @@
 """Guardian Proof: the gate trusts a control only if its tests catch a weakened copy of it."""
 
-import importlib.util
 import json
 import subprocess
 import sys
@@ -10,13 +9,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "evals" / "benchmark"))
 
 import guardian_controls  # noqa: E402
 import guardian_proof  # noqa: E402
 import guardianlib  # noqa: E402
+from runner_support import HAS_PYTEST, requires  # noqa: E402
 
-HAS_PYTEST = importlib.util.find_spec("pytest") is not None
 INVENTORY = guardianlib.load_inventory()
 REQUIRED = ["tests/test_app.py::test_owner", "tests/test_app.py::test_other_user_denied"]
 CONTROL = {"check_id": "ownership", "runner": "pytest", "command": "python -m pytest -q tests/test_app.py",
@@ -99,7 +99,7 @@ class ProofGateTests(unittest.TestCase):
         self.assertIn("no result for this control", self.reasons(proof))
 
 
-@unittest.skipUnless(HAS_PYTEST, "needs pytest to run the mutated tests")
+@requires(HAS_PYTEST, "needs pytest to run the mutated tests")
 class ProofEndToEndTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
