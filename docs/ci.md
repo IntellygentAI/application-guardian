@@ -57,11 +57,33 @@ With `--controls guardian-checks.json`:
 
 - The audit must record exactly the registry's command for that check.
 - Every critical check that passed needs an entry. A check whose tests cannot be verified stays NOT TESTED; it never passes on its exit code.
-- `ci_evidence.py` adds `--junitxml` to the command, removes any report left from an earlier run first, and records the outcome of every test in the report.
-- The gate returns NO-GO when the report is missing, no tests ran, a required test did not run, or a required test failed or was skipped. Fewer passing tests than `minimum_passed` is also NO-GO.
+- `ci_evidence.py` turns on the runner's own report, removes any report left from an earlier run first, and records the outcome of every test in it. A report that started before the run does not count.
+- The gate returns NO-GO when the report is missing, no tests ran, or a required test did not run, failed, crashed, was skipped, or passed only on a retry. Fewer passing tests than `minimum_passed` is also NO-GO.
 - The registry must be committed and must have a line of its own in CODEOWNERS. Each required test file must exist.
 
-pytest is the only runner whose reports are read so far. A registry entry with another runner is NO-GO, so that check is recorded as NOT TESTED until an adapter exists. Without `--controls` the gate checks exit codes only, as before.
+### Supported runners
+
+| Runner | Command starts with | Report | Test ID |
+| --- | --- | --- | --- |
+| pytest | `pytest` or `python -m pytest` | JUnit XML, `--junitxml` | `tests/test_invoices.py::test_other_user_is_denied` |
+| Vitest | `node_modules/.bin/vitest run` | JSON reporter, `--reporter=json --outputFile` | `tests/invoices.test.ts::invoices > other user is denied` |
+| Playwright | `node_modules/.bin/playwright test` | JSON reporter, `--reporter=json` | `e2e/invoices.spec.ts::[chromium] invoices > other user is denied` |
+
+A test ID is the file path from the repository root, then `::`, then the test's name as the runner gives it. For Vitest and Playwright, the `describe` titles and the test title are joined with ` > `, and Playwright adds the project in brackets, so a check can require the browser test in Chromium and not just the API test.
+
+Vitest and Playwright commands must start the project's own install, `node_modules/.bin/...`, so the version pinned in the lockfile runs. `npx` and `npm exec` are refused: even with `--no` they ask the registry, and they can run a copy from npm's cache. Install with `npm ci` before the evidence step. The registry command must not set its own reporter, watch for changes, open a UI, or update snapshots.
+
+Each outcome means one thing:
+
+- **passed**: ran once and passed.
+- **failed**: an assertion failed. The test noticed something wrong.
+- **error**: the test crashed, timed out, could not start a browser, or its setup failed. It reached no verdict.
+- **flaky**: failed, then passed on a retry. Not evidence.
+- **skipped**: skipped, pending, todo, or marked as expected to fail. Not evidence.
+
+Only `passed` counts toward a PASS. Jest and other runners have no adapter yet, so a registry entry with them is NO-GO and the check stays NOT TESTED. Without `--controls` the gate checks exit codes only, as before.
+
+The registry in [`tests/fixtures/node-app/guardian-checks.json`](../tests/fixtures/node-app/guardian-checks.json) is a working example with Vitest and Playwright, including a browser project that uses the installed Chrome.
 
 The registry proves that the reviewed tests ran and passed. On its own it cannot show that those tests check the control well. Adding `mutations` to a control and passing `--proof` shows that the tests fail when the control is weakened in the ways listed; see [proof.md](proof.md). Neither can prove a test was not written to pass on purpose. That is what code-owner review of the tests and the registry is for.
 
@@ -118,7 +140,7 @@ It stops:
 
 - An agent or contributor writing PASS for a test that was never run, or that fails
 - A PASS whose command tests nothing, such as `true`, `echo`, `python -c pass`, or `pytest --version`
-- With `--controls`: a command that exits 0 while the reviewed tests did not run, were skipped, or failed
+- With `--controls`: a command that exits 0 while the reviewed tests did not run, were skipped, crashed, failed, or passed only on a retry
 - Evidence copied from an earlier run, attempt, commit, or repository
 - A changed audit file slipping in after the tests ran
 - A test editing the gate before it runs
