@@ -60,6 +60,8 @@ REQUIRED = (
     "scripts/release_gate.py",
     "scripts/ci_evidence.py",
     "scripts/guardian_controls.py",
+    "scripts/guardian_proof.py",
+    "docs/proof.md",
     "schemas/guardian-checks.schema.json",
     "templates/ci/guardian-checks.json",
     "templates/ci/guardian-release.yml",
