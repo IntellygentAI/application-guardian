@@ -104,9 +104,13 @@ It returns NO-GO when:
 
 CONDITIONAL GO means only medium or low risks remain, and each was accepted by a named person. A GO written in a report does not count. Only the script's output does.
 
+### Test the tests
+
+A passing test proves little if it would also pass with the security check removed. `scripts/guardian_proof.py` removes one check at a time in a disposable copy of your code, such as the line that stops one customer reading another's invoice, and runs that check's tests again. If they still pass, the gate returns NO-GO until a test catches it. In the benchmark, a suite that tested only allowed actions caught 0 of 6 removed checks; the same suite with a denial test for each caught 6 of 6. Both passed on the secure code. See [docs/proof.md](docs/proof.md).
+
 ### In CI
 
-Run locally, the gate trusts the commands the audit says it ran. In CI it checks them. `templates/ci/guardian-release.yml` is a GitHub Actions workflow you copy into your repository. It re-runs every recorded command on the exact commit, without a shell or secrets, and the gate passes only what CI saw pass. Setup, the branch protection it needs, and what it does not protect against are in [docs/ci.md](docs/ci.md).
+Run locally, the gate trusts the commands the audit says it ran. In CI it checks them. `templates/ci/guardian-release.yml` is a GitHub Actions workflow you copy into your repository. It re-runs every recorded command on the exact commit, without a shell or secrets, and the gate passes only what CI saw pass. Its install step stops the workflow on purpose until you replace it with your own, such as `npm ci`. Setup, the branch protection it needs, and what it does not protect against are in [docs/ci.md](docs/ci.md).
 
 ## Install
 
