@@ -63,6 +63,8 @@ The version stays 0.4.0 until measured benchmarks exist.
 - `tests/fixtures/node-app`: a small app with invoice ownership in the browser, admin deletion through the API, and payment confirmation, tested with Vitest 5.1.2 and Playwright 1.66.0 in the installed Chrome. All five mutations are killed. A weak test, a syntax error, a crash, and a missing browser are each recorded as not killed.
 - With `GUARDIAN_REQUIRE_RUNNERS=1`, a missing pytest, Node, Vitest, Playwright, or Chrome fails the test run instead of skipping tests.
 - Added 20 tests. Each of the 10 new checks was switched off in turn, and each time at least one test failed.
+- Added Guardian Impact, `scripts/guardian_impact.py`. Controls in the registry may list `sources`, the files they depend on, and the registry may list `impact_ignore`. Given a base commit, it lists the controls a change affects, the commands to run again, and the mutations to prove again. A changed file that no control maps, a dependency manifest or lockfile, test configuration, a CI workflow, or the registry affects every control, and a control with no sources is affected by any change. Renames count both paths. It does not change what the gate accepts. `docs/impact.md` explains it.
+- Added 17 tests for Impact. Each of its 6 rules was switched off in turn, and each time at least one test failed.
 - `docs/benchmarks.md`: measure activation before detection.
 - Roadmap prompt: neutral, maintainer-facing wording.
 - `release_gate.py`: every check in the new `schemas/mandatory-checks.json` (25 checks, matching the release checklist) must appear once in `audit-result.json`. A missing, duplicated, or downgraded critical check is NO-GO.
