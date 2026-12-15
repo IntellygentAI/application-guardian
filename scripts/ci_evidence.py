@@ -40,7 +40,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from guardian_controls import information_only, load_registry, read_junit
+from guardian_controls import information_only, load_registry
+from guardian_runners import adapter, read_report
 from guardianlib import CI_SCHEMA_VERSION, INLINE_CODE, TEST_RUNNERS, recorded_runs, runner_name
 
 ALLOWED_RUNNERS = TEST_RUNNERS
@@ -113,7 +114,9 @@ def resolve_program(argv: list[str], root: Path, allowed: frozenset[str]) -> str
     if information_only(argv):
         return f"{program} would print version, help, or a test list instead of running tests"
     if "/" in program or "\\" in program:
-        target = (root / program).resolve()
+        # Checked by path, not by following links: node_modules/.bin holds links
+        # into installed packages.
+        target = Path(os.path.normpath(root / program))
         if not target.is_relative_to(root):
             return f"{program} is outside the repository"
         if not target.is_file():
@@ -253,12 +256,13 @@ def main() -> int:
     environment["CI"] = "true"
     environment.pop(CLEAN_MARKER, None)
 
-    controlled: set[str] = set()
+    # Registry commands run with their runner's native report.
+    controlled: dict[str, str] = {}
     if args.controls is not None:
         controls, problems = load_registry(args.controls.resolve())
         for problem in problems:
             print(f"Control registry: {problem}")
-        controlled = {control["command"].strip() for control in controls.values()}
+        controlled = {control["command"].strip(): control["runner"] for control in controls.values()}
     reports = out / "reports"
 
     # One run per distinct command. Several checks may share a command.
@@ -284,22 +288,26 @@ def main() -> int:
         else:
             log = logs / f"run-{index:03d}.log"
             report = None
-            if command.strip() in controlled:
+            run_environment = environment
+            runner = controlled.get(command.strip())
+            if runner is not None:
+                tool = adapter(runner)
                 # A report left from an earlier run must never count, so it is removed first.
                 reports.mkdir(parents=True, exist_ok=True)
-                report = reports / f"run-{index:03d}.xml"
+                report = reports / f"run-{index:03d}{tool.suffix}"
                 report.unlink(missing_ok=True)
-                argv = [*argv, f"--junitxml={report}"]
+                extra_arguments, extra_environment = tool.report_arguments(report)
+                argv = [*argv, *extra_arguments]
+                run_environment = {**environment, **extra_environment}
             entry["argv"] = argv
             entry["log"] = log.relative_to(out).as_posix()
-            entry.update(run(argv, root, log, args.timeout, environment))
+            started = time.time()
+            entry.update(run(argv, root, log, args.timeout, run_environment))
             if report is not None:
-                if report.is_file():
-                    entry["test_report"] = read_junit(report, root)
+                entry["test_report"] = read_report(runner, report, root, not_before=started)
+                if report.is_file() and "problem" not in entry["test_report"]:
                     entry["test_report"]["path"] = report.relative_to(out).as_posix()
                     entry["test_report"]["sha256"] = hashlib.sha256(report.read_bytes()).hexdigest()
-                else:
-                    entry["test_report"] = {"problem": "pytest wrote no test report"}
             result = "timed out" if entry["timed_out"] else f"exit {entry['exit_code']}"
             print(f"[{', '.join(ids)}] {command}: {result}")
         runs.append(entry)
