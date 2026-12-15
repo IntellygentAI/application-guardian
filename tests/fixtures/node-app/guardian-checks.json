@@ -1,5 +1,9 @@
 {
   "schema_version": "1.0",
+  "impact_ignore": [
+    "*.md",
+    "docs/**"
+  ],
   "controls": [
     {
       "check_id": "ownership",
@@ -9,6 +13,11 @@
       "required_tests": [
         "e2e/invoices.browser.spec.js::[chromium] invoices > owner sees their invoice",
         "e2e/invoices.browser.spec.js::[chromium] invoices > another user gets not found"
+      ],
+      "sources": [
+        "src/invoices.js",
+        "src/server.js",
+        "src/store.js"
       ],
       "mutations": [
         {
@@ -30,6 +39,11 @@
         "e2e/admin.api.spec.js::[api] admin > member cannot delete a user",
         "e2e/admin.api.spec.js::[api] admin > anonymous user must sign in"
       ],
+      "sources": [
+        "src/admin.js",
+        "src/server.js",
+        "src/store.js"
+      ],
       "mutations": [
         {
           "id": "remove-role-check",
@@ -50,6 +64,10 @@
         "tests/payments.test.js::upgrade > pending payment does not upgrade",
         "tests/payments.test.js::upgrade > wrong amount does not upgrade",
         "tests/payments.test.js::upgrade > another customer's payment does not upgrade"
+      ],
+      "sources": [
+        "src/payments.js",
+        "src/store.js"
       ],
       "mutations": [
         {
