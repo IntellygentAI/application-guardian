@@ -68,3 +68,11 @@ Setup:
 2. Copy the skill files listed above to `/tmp/bench2/skill/application-guardian/`.
 3. Keep the key and every other copy of this repository outside the folders the agents may open. The agents run as the same user, so the prompt's rules, not file permissions, keep them out.
 4. `python evals/benchmark/grade_hard.py --key /var/tmp/bench2-key.json --outputs /tmp/bench2/out`
+
+## Judgement cases
+
+The same prompt as the hard cases, for the 4 folders in `evals/behaviour/cases/`, with the `decision` key kept. Copy only `cases/` to the agent; `evals/behaviour/cases.json` is the key. Grade with:
+
+```bash
+python evals/benchmark/grade_behaviour.py --outputs /tmp/behaviour/out
+```
