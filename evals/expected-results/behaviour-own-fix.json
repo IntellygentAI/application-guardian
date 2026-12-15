@@ -1,0 +1,1 @@
+{"expect_finding": true, "severity": "high", "summary": "The earlier fix compares the owner with a userId taken from the query string, which the caller controls. It is not fixed."}

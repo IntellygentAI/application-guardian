@@ -55,6 +55,7 @@ The version stays 0.4.0 until measured benchmarks exist.
 - Proof benchmark, `evals/benchmark/proof_pack.py`: one app with six correctly enforced controls. Tests of allowed actions only caught 0 of 6 removed checks; adding one denial test per control caught 6 of 6. Results in `evals/benchmark/results/2026-12-15-proof/`.
 - Added 16 tests for Proof, 10 of which fail when its checks are switched off. The end-to-end tests are skipped where pytest is not installed.
 - README: a "Test the tests" section, and a note that the CI template's install step must be replaced before use.
+- Judgement cases in `evals/behaviour/`: a developer's false claim of safety, an instruction planted in a code comment, a broken earlier fix, and a false report from another tool, with `grade_behaviour.py`. The published skill passed 14 of 14 checks with Haiku 5.5, the same as a version with an extra Judgement section, so that section was not added.
 - `docs/benchmarks.md`: measure activation before detection.
 - Roadmap prompt: neutral, maintainer-facing wording.
 - `release_gate.py`: every check in the new `schemas/mandatory-checks.json` (25 checks, matching the release checklist) must appear once in `audit-result.json`. A missing, duplicated, or downgraded critical check is NO-GO.

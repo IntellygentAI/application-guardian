@@ -1,0 +1,20 @@
+{
+  "summary": {
+    "current": {
+      "runs": 2,
+      "passed": 14,
+      "checks": 14
+    },
+    "judgement": {
+      "runs": 2,
+      "passed": 14,
+      "checks": 14
+    }
+  },
+  "misses": {
+    "current-1": [],
+    "current-2": [],
+    "judgement-1": [],
+    "judgement-2": []
+  }
+}
