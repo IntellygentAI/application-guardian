@@ -86,8 +86,40 @@ def load_registry_document(document: Any) -> tuple[dict[str, dict[str, Any]], li
         if problem := pytest_command_problem(str(entry["command"])):
             problems.append(f"Control registry entry {check_id}: {problem}.")
             continue
-        controls[check_id] = dict(entry, minimum_passed=minimum)
+        if problem := mutations_problem(entry.get("mutations", [])):
+            problems.append(f"Control registry entry {check_id}: {problem}.")
+            continue
+        controls[check_id] = dict(entry, minimum_passed=minimum, mutations=list(entry.get("mutations") or []))
     return controls, problems
+
+
+def mutations_problem(mutations: Any) -> str:
+    """Return why a control's mutations cannot be used, or ''.
+
+    A mutation is a reviewed, exact text replacement that weakens the control,
+    such as deleting an ownership check. guardian_proof.py applies each one to a
+    disposable copy of the repository and checks that the required tests fail.
+    """
+    if not isinstance(mutations, list):
+        return "mutations must be a list"
+    seen: set[str] = set()
+    for mutation in mutations:
+        if not isinstance(mutation, dict):
+            return "every mutation must be an object"
+        mutation_id = str(mutation.get("id") or "").strip()
+        if not mutation_id or mutation_id in seen:
+            return "every mutation needs a unique id"
+        seen.add(mutation_id)
+        file = str(mutation.get("file") or "")
+        parts = Path(file).parts
+        if not file or Path(file).is_absolute() or ".." in parts or (parts and parts[0] == ".git"):
+            return f"mutation {mutation_id} needs a file path inside the repository"
+        find, replace = mutation.get("find"), mutation.get("replace")
+        if not isinstance(find, str) or not find or not isinstance(replace, str) or find == replace:
+            return f"mutation {mutation_id} needs a non-empty find and a different replace"
+        if mutation.get("equivalent") and not str(mutation.get("equivalent_reason") or "").strip():
+            return f"mutation {mutation_id} is marked equivalent without equivalent_reason"
+    return ""
 
 
 def pytest_command_problem(command: str) -> str:
@@ -221,4 +253,48 @@ def control_reasons(
             reasons.append(f"{check_id}: required tests did not pass: {', '.join(not_passed)}.")
         if not missing and not not_passed and int(counts.get("passed") or 0) < control["minimum_passed"]:
             reasons.append(f"{check_id}: fewer than {control['minimum_passed']} tests passed.")
+    return reasons
+
+
+def proof_reasons(
+    proof: Any, controls: dict[str, dict[str, Any]], current: set[str], registry_sha256: str
+) -> list[str]:
+    """Require that each control's tests caught every weakened version of it.
+
+    proof is the file written by guardian_proof.py. Every control in the
+    registry needs at least one mutation that its tests killed, no surviving
+    mutation, and no run that failed to execute. Mutations marked equivalent
+    are reported, never counted as killed.
+    """
+    if not isinstance(proof, dict) or proof.get("schema_version") != "1.0":
+        return ["The proof file is not a version 1.0 guardian_proof.py result."]
+    reasons = []
+    if str(proof.get("commit") or "") not in current:
+        reasons.append(f"The proof was produced at {proof.get('commit') or 'no commit'}, not on the commit under review.")
+    if proof.get("registry_sha256") != registry_sha256:
+        reasons.append("The control registry changed after the proof was produced. Run guardian_proof.py again.")
+    results = proof.get("controls") or {}
+    for check_id in sorted(controls):
+        entry = results.get(check_id)
+        if not isinstance(entry, dict):
+            reasons.append(f"{check_id}: the proof has no result for this control.")
+            continue
+        mutations = [m for m in entry.get("mutations") or [] if isinstance(m, dict)]
+        survived = [m["id"] for m in mutations if m.get("status") == "survived"]
+        broken = [m["id"] for m in mutations if m.get("status") == "execution_failure"]
+        killed = [m for m in mutations if m.get("status") == "killed"]
+        if entry.get("status") == "baseline_failed":
+            reasons.append(f"{check_id}: the required tests do not all pass on the unchanged code, so nothing was proven.")
+        elif survived:
+            reasons.append(
+                f"{check_id}: the tests still passed with the control weakened ({', '.join(survived)}). "
+                "Add a test that fails when this weakness is present."
+            )
+        elif broken:
+            reasons.append(f"{check_id}: these mutations could not be checked: {', '.join(broken)}.")
+        elif not killed:
+            reasons.append(
+                f"{check_id}: no mutation shows that its tests catch a weakened control. "
+                "Add one to the registry."
+            )
     return reasons
