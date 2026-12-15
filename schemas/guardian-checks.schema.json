@@ -60,6 +60,14 @@
             "type": "integer",
             "minimum": 1
           },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Files the control depends on, as paths or patterns from the repository root: * and ? stay within a folder, ** crosses folders, and a pattern with no / matches that name in any folder. guardian_impact.py uses them to list the controls a change affects."
+          },
           "mutations": {
             "type": "array",
             "description": "Reviewed text replacements that weaken the control. guardian_proof.py checks that the required tests fail with each one. See docs/proof.md.",
@@ -105,6 +113,14 @@
           }
         }
       }
+    },
+    "impact_ignore": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Paths or patterns that cannot affect any control, such as docs/**. guardian_impact.py skips them. Any other changed file that no control maps affects every control."
     }
   }
 }
