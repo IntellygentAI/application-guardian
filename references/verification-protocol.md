@@ -92,6 +92,7 @@ The script is the decision. It returns exit 0 for GO and CONDITIONAL GO, and exi
 | With `--controls`: critical PASS with no registry entry, or with a command other than the registry's | NO-GO |
 | With `--controls` in CI: no test report, no tests ran, or a required test missing, failed, or skipped | NO-GO |
 | With `--controls`: registry not committed, not in CODEOWNERS, or using a runner whose report cannot be read | NO-GO |
+| With `--proof`: a mutation survived, could not be checked, or a control has no killed mutation; or the proof is for another commit or an older registry | NO-GO |
 | Accepted risk past its `expires_at` date | NO-GO |
 | `--head` is not the checked-out commit | NO-GO |
 | PASS without a recorded run (command, exit code 0, observed result, timestamp, commit) | NO-GO |
