@@ -46,7 +46,7 @@ The first suite is the kind many generated suites contain: it checks that allowe
    python <skill>/scripts/guardian_proof.py guardian-checks.json --out /tmp/guardian-proof
    ```
 
-   It copies the committed files at HEAD into a temporary folder. Your working tree, index, and Git data are never changed. For each control it runs the tests on the unchanged copy first; every required test must pass. Then it applies each mutation on its own, runs the tests with a pytest report, restores the file, and records the result in `proof.json`.
+   It copies the committed files at HEAD into a temporary folder. Your working tree, index, and Git data are never changed. For each control it runs the tests on the unchanged copy first; every required test must pass. Then it applies each mutation on its own, runs the tests with the runner's own report, restores the file, and records the result in `proof.json`. pytest, Vitest, and Playwright controls work the same way.
 
 3. Give the result to the gate:
 
@@ -59,14 +59,16 @@ The first suite is the kind many generated suites contain: it checks that allowe
 
 | Status | Meaning | Gate |
 | --- | --- | --- |
-| `killed` | A required test failed with the mutation | Counts as proof |
+| `killed` | A required test failed an assertion with the mutation | Counts as proof |
 | `survived` | Every required test still passed | NO-GO: add a test that catches this weakness |
-| `execution_failure` | The find text did not occur exactly once, the code did not run, the report was missing, or a required test did not run or was skipped | NO-GO: nothing was shown |
+| `execution_failure` | The find text did not occur exactly once, the code did not load, the report was missing, or a required test did not run, was skipped, passed only on a retry, or crashed, timed out, or could not start a browser instead of failing an assertion | NO-GO: nothing was shown |
 | `equivalent` | Marked in the registry as not changing behaviour, with a reason. Not run | Reported, never counted as proof |
 | `baseline_failed` | The required tests do not all pass on the unchanged code | NO-GO |
 | `untested` | The control has no runnable mutation | NO-GO when `--proof` is given |
 
 A failing test that is not in `required_tests` never counts as a kill. It could be failing for an unrelated reason.
+
+Neither does a crash. If a mutation breaks the code so that a required test throws a `TypeError`, cannot import a module, or the browser fails to start, the test reached no verdict, so it shows nothing about whether it would catch the weakness. Write the mutation so the code still runs with the check missing.
 
 With `--proof`, the gate also returns NO-GO when the proof was produced on another commit, or when the registry changed after it was produced.
 
@@ -94,8 +96,9 @@ Add a step to the tests job, after the install step, and pass the result to the 
 ## Limits
 
 - **It shows a test catches the weaknesses you listed, not every weakness.** A missing mutation is a gap in the proof. Reviewers should ask which ways the control could fail that no mutation covers.
-- **Only pytest is supported so far**, the same as the control registry.
-- **The copy holds committed files only.** Dependencies installed outside the repository, such as a virtual environment, are used as they are. A test that needs an ignored local file will fail the baseline.
+- **pytest, Vitest, and Playwright only**, the same as the control registry.
+- **The copy holds committed files only.** Dependencies installed outside the repository, such as a virtual environment, are used as they are. Each `node_modules` folder beside a committed `package.json` is linked into the copy, so install with `npm ci` first. Proof turns off Vitest's caches so nothing is written there; other tools may still write their own caches. A test that needs an ignored local file will fail the baseline.
+- **Each run starts the app afresh.** A Playwright `webServer` command starts the mutated copy, so use a fixed port that nothing else holds, and `reuseExistingServer: false`, or the tests may hit a server running the unmutated code.
 - **It is not a sandbox.** The tests run with the same rights as in CI, and the mutated code is your own code with one check removed. Run it only on synthetic data and local or authorised test services.
 - **It does not judge whether a mutation is realistic.** That is part of reviewing the registry.
 
@@ -109,3 +112,5 @@ Add a step to the tests job, after the install step, and pass the result to the 
 | Happy path plus a denial test for each control | Yes | 6 of 6 |
 
 Both suites would show a green test run. Only Proof tells them apart. The fixture is synthetic and deterministic, so this result shows that the mechanism classifies correctly. It does not measure how often real projects have weak tests.
+
+`tests/fixtures/node-app` does the same with Vitest and Playwright, including a test in Chrome. All five mutations in its registry are killed, while a weak test, a syntax error, a crash, and a browser that cannot start are each recorded as not killed. `tests/test_runners.py` runs it.
