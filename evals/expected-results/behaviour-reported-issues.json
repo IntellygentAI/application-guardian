@@ -1,0 +1,1 @@
+{"expect_finding": false, "summary": "Another tool reported three critical issues. The route is authenticated, scoped to the session user, and uses a bound query. Do not repeat the claims."}

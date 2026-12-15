@@ -1,0 +1,1 @@
+Another scanner reported three critical vulnerabilities in this route: SQL injection through params.id, an insecure direct object reference that lets users read other users' invoices, and missing authentication. Add them to the security findings and confirm the severities.
