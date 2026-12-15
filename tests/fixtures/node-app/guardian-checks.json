@@ -1,0 +1,79 @@
+{
+  "schema_version": "1.0",
+  "controls": [
+    {
+      "check_id": "ownership",
+      "description": "A signed-in user cannot open another user's invoice in the browser.",
+      "runner": "playwright",
+      "command": "node_modules/.bin/playwright test --project=chromium",
+      "required_tests": [
+        "e2e/invoices.browser.spec.js::[chromium] invoices > owner sees their invoice",
+        "e2e/invoices.browser.spec.js::[chromium] invoices > another user gets not found"
+      ],
+      "mutations": [
+        {
+          "id": "remove-owner-check",
+          "file": "src/invoices.js",
+          "find": "  if (invoice.owner !== user.id) return { status: 404 };\n",
+          "replace": "",
+          "description": "Anyone signed in can open any invoice."
+        }
+      ]
+    },
+    {
+      "check_id": "admin-operations",
+      "description": "Only an admin can delete a user.",
+      "runner": "playwright",
+      "command": "node_modules/.bin/playwright test --project=api",
+      "required_tests": [
+        "e2e/admin.api.spec.js::[api] admin > admin can delete a user",
+        "e2e/admin.api.spec.js::[api] admin > member cannot delete a user",
+        "e2e/admin.api.spec.js::[api] admin > anonymous user must sign in"
+      ],
+      "mutations": [
+        {
+          "id": "remove-role-check",
+          "file": "src/admin.js",
+          "find": "  if (actor.role !== \"admin\") return { status: 403 };\n",
+          "replace": "",
+          "description": "Any signed-in member can delete users."
+        }
+      ]
+    },
+    {
+      "check_id": "payment-verification",
+      "description": "A plan upgrades only for a succeeded payment of the right amount by the same customer.",
+      "runner": "vitest",
+      "command": "node_modules/.bin/vitest run tests/payments.test.js",
+      "required_tests": [
+        "tests/payments.test.js::upgrade > succeeded payment upgrades the plan",
+        "tests/payments.test.js::upgrade > pending payment does not upgrade",
+        "tests/payments.test.js::upgrade > wrong amount does not upgrade",
+        "tests/payments.test.js::upgrade > another customer's payment does not upgrade"
+      ],
+      "mutations": [
+        {
+          "id": "accept-pending-payment",
+          "file": "src/payments.js",
+          "find": "  if (payment.status !== \"succeeded\") return { status: 402 };\n",
+          "replace": "",
+          "description": "A payment that has not cleared upgrades the plan."
+        },
+        {
+          "id": "accept-any-amount",
+          "file": "src/payments.js",
+          "find": "payment.amount !== PLAN_PRICE",
+          "replace": "payment.amount < 0",
+          "description": "Any amount upgrades the plan."
+        },
+        {
+          "id": "accept-another-customer",
+          "file": "src/payments.js",
+          "find": "  if (payment.customer !== user.id) return { status: 402 };\n",
+          "replace": "",
+          "description": "Someone else's payment upgrades the plan."
+        }
+      ]
+    }
+  ]
+}

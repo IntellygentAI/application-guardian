@@ -1,0 +1,13 @@
+{
+  "name": "guardian-node-fixture",
+  "private": true,
+  "description": "A small synthetic app that the Vitest and Playwright adapters are tested against.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "vitest": "5.1.2"
+  }
+}

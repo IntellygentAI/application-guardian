@@ -56,6 +56,13 @@ The version stays 0.4.0 until measured benchmarks exist.
 - Added 16 tests for Proof, 10 of which fail when its checks are switched off. The end-to-end tests are skipped where pytest is not installed.
 - README: a "Test the tests" section, and a note that the CI template's install step must be replaced before use.
 - Judgement cases in `evals/behaviour/`: a developer's false claim of safety, an instruction planted in a code comment, a broken earlier fix, and a false report from another tool, with `grade_behaviour.py`. The published skill passed 14 of 14 checks with Haiku 5.5, the same as a version with an extra Judgement section, so that section was not added.
+- Vitest and Playwright adapters. `scripts/guardian_runners.py` reads pytest's JUnit XML and the Vitest and Playwright JSON reports into one set of outcomes: passed, failed, error, flaky, and skipped. The control registry, `ci_evidence.py`, and `guardian_proof.py` all use it. Playwright test IDs name the project, so a check can require the browser test in Chromium.
+- Only a test that ran once and passed counts. A test that passed on a retry is flaky, and one that crashed, timed out, failed in setup, or could not start a browser is an error; neither is evidence. A report that started before the run is refused.
+- Vitest and Playwright commands must start with `node_modules/.bin/`, so the version pinned in the lockfile runs. `npx` and `npm exec` are refused, because even with `--no` they ask the registry and can run a copy from npm's cache.
+- Proof counts a mutation as killed only when a required test fails an assertion. A crash, a module that will not load, or a browser that will not start is an execution failure. Proof links each installed `node_modules` folder into its disposable copy and turns off Vitest's caches.
+- `tests/fixtures/node-app`: a small app with invoice ownership in the browser, admin deletion through the API, and payment confirmation, tested with Vitest 5.1.2 and Playwright 1.66.0 in the installed Chrome. All five mutations are killed. A weak test, a syntax error, a crash, and a missing browser are each recorded as not killed.
+- With `GUARDIAN_REQUIRE_RUNNERS=1`, a missing pytest, Node, Vitest, Playwright, or Chrome fails the test run instead of skipping tests.
+- Added 20 tests. Each of the 10 new checks was switched off in turn, and each time at least one test failed.
 - `docs/benchmarks.md`: measure activation before detection.
 - Roadmap prompt: neutral, maintainer-facing wording.
 - `release_gate.py`: every check in the new `schemas/mandatory-checks.json` (25 checks, matching the release checklist) must appear once in `audit-result.json`. A missing, duplicated, or downgraded critical check is NO-GO.

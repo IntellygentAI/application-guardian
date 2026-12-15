@@ -9,16 +9,27 @@ removed. For every control in the registry that lists mutations, this script:
 2. Runs the control's command on the unchanged copy. Every required test must
    pass; otherwise the control is recorded as baseline_failed.
 3. For each mutation, applies one exact text replacement that weakens the
-   control, such as deleting an ownership check, runs the command again with a
-   pytest report, and records the outcome:
+   control, such as deleting an ownership check, runs the command again with
+   the runner's native report (pytest, Vitest, or Playwright), and records the
+   outcome:
 
-   killed             a required test failed: the tests caught the weakness
+   killed             a required test failed an assertion: the tests caught
+                      the weakness
    survived           every required test still passed: the tests missed it
    execution_failure  the mutation did not apply once, the report is missing,
-                      or a required test did not run or was skipped
+                      a required test did not run, was skipped, or passed only
+                      on a retry, or the tests crashed, timed out, or could not
+                      start instead of failing an assertion
    equivalent         marked equivalent in the registry, with a reason; not run
 
-A failure in a test that is not in required_tests never counts as a kill.
+A failure in a test that is not in required_tests never counts as a kill, and
+neither does a crash: a mutation that breaks the code so badly that the tests
+cannot run shows nothing about whether they would catch the weakness.
+
+Committed files are copied; installed packages are not. When the repository
+has a node_modules folder beside a committed package.json, the copy links to
+it so Vitest and Playwright can run. Proof turns off Vitest's caches so it
+writes nothing there.
 
 Usage:
     python scripts/guardian_proof.py guardian-checks.json --out "$RUNNER_TEMP/guardian-proof"
@@ -41,10 +52,12 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from pathlib import Path
 
 from ci_evidence import KEPT_ENVIRONMENT, now, run
-from guardian_controls import load_registry, read_junit
+from guardian_controls import load_registry
+from guardian_runners import adapter, read_report
 
 PROOF_SCHEMA_VERSION = "1.0"
 
@@ -62,16 +75,38 @@ def export_head(root: Path, target: Path) -> str:
     return head
 
 
+def link_packages(root: Path, copy: Path) -> list[str]:
+    """Link each installed node_modules folder into the copy, beside its package.json.
+
+    Packages are never committed, so the copy would otherwise have none. A
+    folder is linked only where the copy has the same committed package.json.
+    """
+    linked = []
+    for manifest in sorted(copy.rglob("package.json")):
+        if "node_modules" in manifest.parts:
+            continue
+        relative = manifest.parent.relative_to(copy)
+        source = root / relative / "node_modules"
+        target = copy / relative / "node_modules"
+        if source.is_dir() and not target.exists():
+            target.symlink_to(source, target_is_directory=True)
+            linked.append((relative / "node_modules").as_posix())
+    return linked
+
+
 def run_tests(control: dict, copy: Path, out: Path, name: str, timeout: int, environment: dict) -> dict:
-    """Run the control's command in the copy with a fresh pytest report."""
-    report = out / "reports" / f"{name}.xml"
+    """Run the control's command in the copy with a fresh native report."""
+    tool = adapter(control["runner"])
+    report = out / "reports" / f"{name}{tool.suffix}"
     report.parent.mkdir(parents=True, exist_ok=True)
     report.unlink(missing_ok=True)
-    argv = [*shlex.split(control["command"]), "-p", "no:cacheprovider", f"--junitxml={report}"]
+    extra_arguments, extra_environment = tool.report_arguments(report)
+    argv = [*shlex.split(control["command"]), *tool.proof_arguments(), *extra_arguments]
     if argv[0] in {"python", "python3"}:
         argv[0] = sys.executable
-    result = run(argv, copy, out / "logs" / f"{name}.log", timeout, environment)
-    tests = read_junit(report, copy) if report.is_file() else {"problem": "pytest wrote no test report"}
+    started = time.time()
+    result = run(argv, copy, out / "logs" / f"{name}.log", timeout, {**environment, **extra_environment})
+    tests = read_report(control["runner"], report, copy, not_before=started)
     return {"exit_code": result["exit_code"], "timed_out": result["timed_out"], "report": tests}
 
 
@@ -88,10 +123,16 @@ def classify(control: dict, outcome: dict) -> tuple[str, str]:
     if failed:
         return "killed", f"caught by {', '.join(failed)}"
     missing = [test for test in required if test not in tests]
-    skipped = [test for test in required if tests.get(test) == "skipped"]
-    if missing or skipped:
-        return "execution_failure", f"required tests did not run: {', '.join(missing + skipped)}"
-    unrelated = sorted(test for test, result in tests.items() if result == "failed")
+    if missing:
+        return "execution_failure", f"required tests did not run: {', '.join(missing)}"
+    unusable = [f"{test} {tests[test]}" for test in required if tests[test] in {"error", "flaky", "skipped"}]
+    if unusable:
+        return (
+            "execution_failure",
+            "required tests crashed, were skipped, or passed only on a retry instead of failing an "
+            f"assertion: {', '.join(unusable)}",
+        )
+    unrelated = sorted(test for test, result in tests.items() if result in {"failed", "error"})
     if unrelated:
         return "survived", f"every required test passed; unrelated tests failed: {', '.join(unrelated)}"
     return "survived", "every required test still passed"
@@ -113,6 +154,7 @@ def prove(registry: Path, out: Path, timeout: int) -> dict:
         copy = Path(tmp) / "repo"
         copy.mkdir()
         head = export_head(root, copy)
+        linked = link_packages(root, copy)
         for check_id, control in sorted(controls.items()):
             entry: dict = {"mutations": []}
             results[check_id] = entry
@@ -169,6 +211,7 @@ def prove(registry: Path, out: Path, timeout: int) -> dict:
         "commit": head,
         "registry_sha256": hashlib.sha256(registry.read_bytes()).hexdigest(),
         "registry_problems": problems,
+        "linked_packages": linked,
         "controls": results,
         "summary": summary,
     }

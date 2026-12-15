@@ -94,7 +94,7 @@ It returns NO-GO when:
 - any of the [25 mandatory checks](schemas/mandatory-checks.json) is missing, failed, or not run
 - a check passed without a recorded command, exit code, result, and commit
 - a critical check passed on code review alone, without a test that ran, or with a command such as `true`, `echo`, `python -c`, or `pytest --version` that tests nothing
-- with a control registry, the reviewed tests named for a check did not run, were skipped, or failed, even when the command exited 0
+- with a control registry, the reviewed tests named for a check did not run, were skipped, crashed, failed, or passed only on a retry, even when the command exited 0. pytest, Vitest, and Playwright reports are read
 - a critical check is NOT APPLICABLE without a named approver, or no critical check passed with a test
 - a critical or high finding was closed as a false positive without a recorded challenge
 - the evidence was recorded on a different commit, or files other than the audit reports have uncommitted changes
@@ -106,7 +106,7 @@ CONDITIONAL GO means only medium or low risks remain, and each was accepted by a
 
 ### Test the tests
 
-A passing test proves little if it would also pass with the security check removed. `scripts/guardian_proof.py` removes one check at a time in a disposable copy of your code, such as the line that stops one customer reading another's invoice, and runs that check's tests again. If they still pass, the gate returns NO-GO until a test catches it. In the benchmark, a suite that tested only allowed actions caught 0 of 6 removed checks; the same suite with a denial test for each caught 6 of 6. Both passed on the secure code. See [docs/proof.md](docs/proof.md).
+A passing test proves little if it would also pass with the security check removed. `scripts/guardian_proof.py` removes one check at a time in a disposable copy of your code, such as the line that stops one customer reading another's invoice, and runs that check's tests again. If they still pass, the gate returns NO-GO until a test catches it. In the benchmark, a suite that tested only allowed actions caught 0 of 6 removed checks; the same suite with a denial test for each caught 6 of 6. Both passed on the secure code. It works with pytest, Vitest, and Playwright, and only an assertion failure counts as catching the weakness: a test that crashed or could not start a browser shows nothing. See [docs/proof.md](docs/proof.md).
 
 ### In CI
 

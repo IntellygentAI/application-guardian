@@ -1,6 +1,5 @@
 """The release gate checks that the reviewed tests for each control ran and passed."""
 
-import importlib.util
 import json
 import os
 import subprocess
@@ -11,13 +10,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "tests"))
 
 import guardian_controls  # noqa: E402
 import guardianlib  # noqa: E402
+from runner_support import HAS_PYTEST, requires  # noqa: E402
 
 INVENTORY = guardianlib.load_inventory()
 CRITICAL = {item["id"] for item in INVENTORY if item["critical"]}
-HAS_PYTEST = importlib.util.find_spec("pytest") is not None
 
 COMMAND = "python -m pytest -q tests/security/test_invoices.py"
 REQUIRED = [
@@ -187,7 +187,11 @@ class ControlUnitTests(unittest.TestCase):
             report.write_text(
                 '<testsuites><testsuite tests="4">'
                 '<testcase classname="tests.security.test_invoices" name="test_owner_can_read_invoice"/>'
-                '<testcase classname="tests.security.test_invoices" name="test_other_user_is_denied"><failure/></testcase>'
+                '<testcase classname="tests.security.test_invoices" name="test_other_user_is_denied">'
+                '<failure message="assert 200 == 404">tests/security/test_invoices.py:9: AssertionError</failure>'
+                '</testcase>'
+                '<testcase classname="tests.security.test_invoices" name="test_crash">'
+                '<failure message="KeyError: 1">tests/security/test_invoices.py:12: KeyError</failure></testcase>'
                 '<testcase classname="tests.security.test_invoices.TestAnonymous" name="test_anonymous_is_denied">'
                 '<skipped/></testcase>'
                 '<testcase classname="tests.security.test_invoices" name="test_case[a-1]"><error/></testcase>'
@@ -197,11 +201,12 @@ class ControlUnitTests(unittest.TestCase):
             result = guardian_controls.read_junit(report, root)
         self.assertEqual(result["tests"], {
             REQUIRED[0]: "passed", REQUIRED[1]: "failed", REQUIRED[2]: "skipped",
-            "tests/security/test_invoices.py::test_case[a-1]": "failed",
+            "tests/security/test_invoices.py::test_crash": "error",
+            "tests/security/test_invoices.py::test_case[a-1]": "error",
         })
 
 
-@unittest.skipUnless(HAS_PYTEST, "needs pytest to produce real reports")
+@requires(HAS_PYTEST, "needs pytest to produce real reports")
 class ControlEndToEndTests(unittest.TestCase):
     """ci_evidence.py runs pytest with a report; the gate reads what it recorded."""
 
