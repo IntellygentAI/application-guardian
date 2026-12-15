@@ -1,4 +1,4 @@
-"""Bind mandatory checks to reviewed tests, and read native test reports.
+"""Bind mandatory checks to reviewed tests, and judge their native reports.
 
 A control registry (guardian-checks.json, committed and owned in CODEOWNERS)
 says which tests prove each mandatory check. ci_evidence.py runs the recorded
@@ -7,34 +7,22 @@ the outcome of every test in it. The release gate then requires that each
 required test ran and passed, so a command that exits 0 without running the
 right tests is NO-GO.
 
-Supported runners: pytest, through its JUnit XML report. Any other runner is
-recorded as unverified. It never passes a controlled check on its exit code.
+Supported runners: pytest (JUnit XML), Vitest (JSON reporter), and Playwright
+(JSON reporter), through the adapters in guardian_runners.py. Any other runner
+cannot be registered, and never passes a controlled check on its exit code.
 """
 
 from __future__ import annotations
 
 import json
-import shlex
-import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 from typing import Any
 
+from guardian_runners import RUNNERS, adapter, information_only, read_report, split
+
 REGISTRY_VERSION = "1.0"
-SUPPORTED_RUNNERS = frozenset({"pytest"})
+SUPPORTED_RUNNERS = frozenset(RUNNERS)
 CODEOWNERS_PATHS = (".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS")
-
-# Arguments that make a runner print information instead of running tests.
-INFORMATION_ARGUMENTS = frozenset(
-    {
-        "--version", "-V", "version", "--help", "-h", "help", "--collect-only", "--co",
-        "--fixtures", "--markers", "--listTests", "--list", "-list", "--showConfig",
-    }
-)
-
-
-def information_only(argv: list[str]) -> bool:
-    """True when the command asks the runner for version, help, or a test list."""
-    return bool(INFORMATION_ARGUMENTS & set(argv[1:]))
 
 
 def load_registry(path: Path) -> tuple[dict[str, dict[str, Any]], list[str]]:
@@ -64,7 +52,8 @@ def load_registry_document(document: Any) -> tuple[dict[str, dict[str, Any]], li
         if check_id in controls:
             problems.append(f"Control registry lists {check_id} more than once.")
             continue
-        if entry.get("runner") not in SUPPORTED_RUNNERS:
+        tool = adapter(str(entry.get("runner")))
+        if tool is None:
             problems.append(
                 f"Control registry entry {check_id} uses runner {entry.get('runner')!r}. Only "
                 f"{', '.join(sorted(SUPPORTED_RUNNERS))} reports can be verified; record the check as NOT TESTED."
@@ -73,17 +62,17 @@ def load_registry_document(document: Any) -> tuple[dict[str, dict[str, Any]], li
         if not str(entry.get("command") or "").strip():
             problems.append(f"Control registry entry {check_id} has no command.")
             continue
-        if not isinstance(tests, list) or not tests or not all(isinstance(t, str) and "::" in t for t in tests):
-            problems.append(
-                f"Control registry entry {check_id} must list required_tests as pytest test IDs, "
-                "such as tests/test_invoices.py::test_other_user_is_denied."
-            )
+        if not isinstance(tests, list) or not tests or not all(isinstance(t, str) for t in tests):
+            problems.append(f"Control registry entry {check_id} must list required_tests.")
+            continue
+        if bad := next((tool.test_id_problem(t) for t in tests if tool.test_id_problem(t)), ""):
+            problems.append(f"Control registry entry {check_id}: required_tests {bad}.")
             continue
         minimum = entry.get("minimum_passed", len(tests))
         if type(minimum) is not int or minimum < len(tests):
             problems.append(f"Control registry entry {check_id} has a minimum_passed below its required tests.")
             continue
-        if problem := pytest_command_problem(str(entry["command"])):
+        if problem := command_problem(str(entry["runner"]), str(entry["command"])):
             problems.append(f"Control registry entry {check_id}: {problem}.")
             continue
         if problem := mutations_problem(entry.get("mutations", [])):
@@ -122,26 +111,20 @@ def mutations_problem(mutations: Any) -> str:
     return ""
 
 
-def pytest_command_problem(command: str) -> str:
-    """Return why a registry command cannot produce a pytest report, or ''."""
-    try:
-        argv = shlex.split(command)
-    except ValueError:
+def command_problem(runner: str, command: str) -> str:
+    """Return why a registry command cannot produce the runner's report, or ''."""
+    tool = adapter(runner)
+    if tool is None:
+        return f"{runner} is not a supported runner"
+    argv = split(command)
+    if argv is None:
         return "the command cannot be parsed"
-    if not argv:
-        return "the command is empty"
-    name = Path(argv[0]).name
-    if name == "pytest":
-        rest = argv[1:]
-    elif name in {"python", "python3"} and argv[1:3] == ["-m", "pytest"]:
-        rest = argv[3:]
-    else:
-        return "the command must start with pytest or python -m pytest"
-    if information_only(argv):
-        return "the command asks pytest for information instead of running tests"
-    if any(arg.startswith("--junitxml") or arg.startswith("--junit-xml") for arg in rest):
-        return "the command must not set --junitxml; the CI runner adds it"
-    return ""
+    return tool.command_problem(argv)
+
+
+def pytest_command_problem(command: str) -> str:
+    """Return why a command cannot produce a pytest report, or ''."""
+    return command_problem("pytest", command)
 
 
 def registry_file_problems(root: Path, registry: Path, controls: dict[str, dict[str, Any]]) -> list[str]:
@@ -174,33 +157,7 @@ def registry_file_problems(root: Path, registry: Path, controls: dict[str, dict[
 
 def read_junit(report: Path, root: Path) -> dict[str, Any]:
     """Return each test's outcome from a pytest JUnit XML report."""
-    try:
-        tree = ElementTree.parse(report)
-    except (OSError, ElementTree.ParseError) as exc:
-        return {"problem": f"the test report cannot be read: {exc}"}
-    outcomes: dict[str, str] = {}
-    for case in tree.iter("testcase"):
-        classname = case.get("classname") or ""
-        name = case.get("name") or ""
-        if case.find("failure") is not None or case.find("error") is not None:
-            outcome = "failed"
-        elif case.find("skipped") is not None:
-            outcome = "skipped"
-        else:
-            outcome = "passed"
-        outcomes[_test_id(classname, name, root)] = outcome
-    counts = {key: sum(1 for value in outcomes.values() if value == key) for key in ("passed", "failed", "skipped")}
-    return {"format": "junit", "tests": outcomes, "counts": counts}
-
-
-def _test_id(classname: str, name: str, root: Path) -> str:
-    """Find the module file for a JUnit classname, trying the longest prefix first."""
-    parts = classname.split(".")
-    for size in range(len(parts), 0, -1):
-        candidate = "/".join(parts[:size]) + ".py"
-        if (root / candidate).is_file():
-            return "::".join([candidate, *parts[size:], name])
-    return "::".join([classname, name])
+    return read_report("pytest", report, root)
 
 
 def control_reasons(
@@ -239,6 +196,9 @@ def control_reasons(
             continue
         if report.get("problem"):
             reasons.append(f"{check_id}: {report['problem']}.")
+            continue
+        if report.get("runner", "pytest") != control["runner"]:
+            reasons.append(f"{check_id}: CI read a {report.get('runner')} report, but the registry names {control['runner']}.")
             continue
         outcomes = report.get("tests") or {}
         counts = report.get("counts") or {}
